@@ -199,6 +199,21 @@ details.shoot li{margin-bottom:6px}
 .guide-box li{margin-bottom:8px}
 .diag-stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .export-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.history-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
+.history-controls label{display:grid;gap:4px;font-size:14px;font-weight:700}
+.history-controls input,.history-controls select{min-height:42px;max-width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink)}
+.history-list{display:grid;gap:12px}
+.history-item{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--panel2)}
+.history-item h3{margin:0 0 4px;font-size:16px}
+.history-item p{margin:5px 0;font-size:14px}
+.history-item details{margin-top:8px}
+.history-snaps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.history-snaps figure{margin:0;font-size:13px}
+.history-snaps img{display:block;width:100%;border-radius:8px}
+.history-table-wrap{overflow-x:auto;margin-top:12px}
+.history-table{border-collapse:collapse;min-width:600px;width:100%;font-size:14px}
+.history-table th,.history-table td{border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+.history-status{color:var(--muted);font-size:14px;white-space:pre-line}
 @media (max-width:720px){ .guide-grid{grid-template-columns:1fr} .conf-score .num{font-size:58px} }
 
 @media (max-width:720px){
@@ -284,6 +299,12 @@ details.shoot li{margin-bottom:6px}
 
   <div id="results" hidden>
     <div class="chips" id="summaryChips"></div>
+
+    <section class="card">
+      <h2>這次先練什麼？</h2>
+      <p class="desc">一次只選一個方向；建議僅供練習參考，不代表唯一或最佳的動作。</p>
+      <div class="priority" id="simpleAdvice" aria-live="polite"></div>
+    </section>
 
     <section class="card" id="confCard">
       <h2>辨識信心分數</h2>
@@ -380,11 +401,43 @@ details.shoot li{margin-bottom:6px}
       <p class="small-note" id="exportStatus" aria-live="polite"></p>
     </section>
 
+    <section class="card">
+      <h2>保存本次分析</h2>
+      <p class="desc">選擇下方已建立的選手。每位最多保存 3 筆；只儲存摘要、四張截圖與處理後骨架，不保存原始影片。</p>
+      <div class="history-controls">
+        <label for="saveAthlete">選手<select id="saveAthlete"><option value="">請先建立選手</option></select></label>
+        <label for="saveName">紀錄名稱（選填）<input id="saveName" maxlength="100" placeholder="例如：週末練習"></label>
+        <label for="saveCamera">拍攝機位（選填）<input id="saveCamera" maxlength="100" placeholder="例如：A 球道後方"></label>
+        <button class="btn" id="saveAnalysisBtn" type="button">保存本次分析</button>
+      </div>
+      <p class="history-status" id="saveHistoryStatus" role="status"></p>
+    </section>
+
     <div class="foot-actions">
       <button class="btn" id="againBtn" type="button">分析另一支影片</button>
     </div>
     <p class="small-note">量測說明：骨架由 MediaPipe Pose 在瀏覽器端逐格辨識；肩／髖角度是 2D 投影估計，重心以髖部中心近似、偏移未經距離校正，適合跟自己同機位的影片比對，不適合跨機位直接比數字。左右腳在最後一步交錯時已做身分連續性校正；出手後支點鎖定滑步腳，不用雙腳中心。缺失影格以鄰近影格插值或延伸補齊時一律標示為推估，不當實測；只有整支影片完全沒有骨架時才不分析。</p>
   </div>
+
+  <section class="card" id="historyCard">
+    <h2>選手與分析紀錄</h2>
+    <p class="desc">資料只保存在此瀏覽器；清除網站資料、使用私人瀏覽或裝置空間不足可能造成資料遺失。不同瀏覽器與裝置不會同步。</p>
+    <div class="history-controls">
+      <label for="athleteSelect">選手<select id="athleteSelect"><option value="">請先建立選手</option></select></label>
+      <label for="athleteName">選手名稱<input id="athleteName" type="text" maxlength="50" placeholder="輸入選手名稱" autocomplete="off"></label>
+      <button class="btn secondary" id="addAthleteBtn" type="button">新增選手</button>
+      <button class="btn secondary" id="renameAthleteBtn" type="button">重新命名</button>
+      <button class="btn secondary" id="deleteAthleteBtn" type="button">刪除選手</button>
+    </div>
+    <p class="small-note">輸入名稱後按「新增選手」；若要更名，先選擇選手，輸入新名稱後按「重新命名」。</p>
+    <p class="history-status" id="historyStatus" role="status"></p>
+    <div id="historyList" class="history-list"></div>
+    <div class="foot-actions">
+      <button class="btn secondary" id="compareHistoryBtn" type="button">比較勾選紀錄（最多 3 筆）</button>
+      <button class="btn secondary" id="clearComparisonBtn" type="button">清除選取</button>
+    </div>
+    <div id="historyComparison" aria-live="polite"></div>
+  </section>
 
   <details class="shoot" id="shootTips">
     <summary>拍攝建議（拍得好，量得準）</summary>
@@ -2043,6 +2096,52 @@ function renderChart(){
       : "");
 }
 
+function renderSimpleAdvice(kind){
+  var m=state.moments, frames=state.frames, pc=state.judgmentConf.priority;
+  var wrist=state.hand==="right"?LM.R_WR:LM.L_WR;
+  var ankle=state.hand==="right"?LM.L_ANK:LM.R_ANK;
+  var torso=[LM.L_SH,LM.R_SH,LM.L_HIP,LM.R_HIP];
+  var required={
+    back:torso.concat([wrist]),
+    slide:torso.concat([ankle]),
+    release:torso.concat([wrist,ankle]),
+    follow:torso.concat([wrist,ankle])
+  };
+  var ordered=m.back<m.slide && m.slide<m.release && m.release<m.follow;
+  var reliable=ordered && state.confidence && state.confidence.score>=60 &&
+    pc && !pc.unavailable && pc.level!=="low" &&
+    MOMENT_KEYS.every(function(key){
+      var fr=frames[m[key]];
+      if(!fr || !fr.lm || fr.interp || isEstimatedMoment(key)) return false;
+      var lm=fr.lm;
+      var shoulderY=(lm[LM.L_SH].y+lm[LM.R_SH].y)/2;
+      var hipY=(lm[LM.L_HIP].y+lm[LM.R_HIP].y)/2;
+      return hipY-shoulderY>0.02 && required[key].every(function(i){
+        var p=lm[i];
+        return p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+          p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1 &&
+          Number.isFinite(p.v) && p.v>=0.5;
+      });
+    });
+  var advice;
+  if(!reliable){
+    advice="這次的關鍵時機或身體位置不夠清楚，先不要依數字改動作。請確認出手手、校正四個時機；若身體被裁切，請全身入鏡後重拍。";
+  }else if(kind==="shoulder"){
+    advice="滑步前後肩線在畫面中的變化較明顯，但無法只憑 2D 影片確認肩膀是否轉早。先放慢做無球助走，練習讓步伐和擺臂自然配合。";
+  }else if(kind==="backswing"){
+    advice="後擺時手的高度接近肩膀。先試著放鬆手臂，讓球自然擺動，不刻意往上提。";
+  }else if(kind==="tilt"){
+    advice="出手時身體在畫面中偏向一側，鏡頭角度也可能影響判斷。先用舒服的速度出手，練習在球離手後穩穩站住。";
+  }else if(kind==="balance"){
+    advice="出手或跟隨時髖部與支點腳在畫面中距離較大，這不一定代表失去平衡。先練習出手後以舒服姿勢站穩 1–2 秒。";
+  }else if(kind==="stable"){
+    advice="這一球沒有明顯需要優先調整的項目。先維持舒服的節奏，再用同一機位多拍幾球，看看動作是否一致。";
+  }else{
+    advice="目前資料不足以決定優先調整項目。請先確認出手手與關鍵時機，必要時讓全身入鏡後重拍。";
+  }
+  $("simpleAdvice").textContent=advice;
+}
+
 function renderAnalysis(){
   var m=state.moments, mt=state.metrics, frames=state.frames;
   var b=mt[m.back],s=mt[m.slide],r=mt[m.release],f=mt[m.follow];
@@ -2063,29 +2162,35 @@ function renderAnalysis(){
   var balanceBad=balanceAvail&&(Math.abs(f.comOffsetPx)>90||Math.abs(r.comOffsetPx)>110);
   var backHigh=smallRotation&&heightsAvail&&backWristY<shY+0.02;
 
-  var priorityHTML, keep=[];
+  var priorityHTML, priorityKind, keep=[];
   if(early){
+    priorityKind="shoulder";
     priorityHTML="<div class='p-tag'>第一優先 · 一次先改這個</div><h3>肩膀提早跟上</h3>"+
       "<p>後擺分離 "+fmt(b.sep)+"° 沒問題，但滑步時只剩 "+fmt(s.sep)+"°、出手 "+fmt(r.sep)+"°。分離做得出來，卻在下擺到滑步這段被吃掉。</p>"+
       "<p class='cue-big'>「腳先到、肩後轉」</p>"+
       "<p>下擺手臂照常讓球自由落下，什麼都不用改；只有"+throwSide+"肩刻意在後下方多停半拍，等滑步腳踩穩、球離手，肩膀再自然轉出。不是後擺晚做，也不是手臂慢下來。檢查點：滑步踩穩那一刻肩髖差距 ≥ 8°。</p>";
   }else if(backHigh){
+    priorityKind="backswing";
     priorityHTML="<div class='p-tag'>第一優先 · 一次先改這個</div><h3>後擺高度偏高</h3>"+
       "<p>你的打法轉動小（後擺分離 "+fmt(b.sep)+"°）、肩膀正，方向穩定性好，肩髖時機不用改。但後擺時"+throwSide+"手已經到肩膀高度附近，後擺太高容易讓下擺節奏被手臂主導。</p>"+
       "<p>試著讓球自由落下，後擺自然到髖部上方就好，不要主動把球往上提。</p>";
   }else if(tiltBad){
+    priorityKind="tilt";
     priorityHTML="<div class='p-tag'>第一優先 · 一次先改這個</div><h3>出手側傾偏大（約 "+fmt(tiltAbs,0)+"°）</h3>"+
       "<p>"+(sepAvail?"肩膀時機這一球是過關的（滑步分離 "+fmt(s.sep)+"°）。下一個點是出手側傾":"肩膀時機資料不足、無法判斷，但出手側傾這一項可以判斷")+"，目標收在約 15–20°、頭在滑步腳上方附近。</p>"+
       "<p>用髖部側移創造擺盪空間，不要為了站直而把身體拉正——那會讓球路貼近身體、方向更難控制。</p>";
   }else if(balanceBad){
+    priorityKind="balance";
     priorityHTML="<div class='p-tag'>第一優先 · 一次先改這個</div><h3>出手／跟隨平衡</h3>"+
       "<p>"+(sepAvail?"肩膀時機沒問題，但":"肩膀時機資料不足、無法判斷；平衡這一項可以判斷：")+"重心偏移出手 "+fmtSigned(r.comOffsetPx,0)+" px、跟隨 "+fmtSigned(f.comOffsetPx,0)+" px 偏大，身體在球離手後還在漂，下一球的重複性會受影響。</p>"+
       "<p>練習時出手後刻意站穩 2 秒再走回來，讓滑步腳成為真正的支點。</p>";
   }else if(!sepAvail){
+    priorityKind="unavailable";
     priorityHTML="<div class='p-tag'>第一優先 · 先補齊資料</div><h3>資料不足，無法判斷調整優先順序</h3>"+
       "<p>這支影片可用骨架太少，肩髖分離與肩膀時機無法可靠判斷，所以不給調整結論，避免照推估數字改錯方向。可判斷的項目在下方逐項列出，資料不足的也都有標明。</p>"+
       "<p>先拖曳時間軸上的 ①②③④ 手動校正關鍵時機，看判斷是否變清楚；還是不行，就參考下方補充建議同機位重拍一支再比。</p>";
   }else{
+    priorityKind="stable";
     priorityHTML="<div class='p-tag'>第一優先 · 維持現狀</div><h3>這一球基本盤很穩</h3>"+
       "<p>後擺分離 "+fmt(b.sep)+"°、滑步保留 "+fmt(s.sep)+"°"+
       (tiltAvail?"、出手側傾約 "+fmt(tiltAbs,0)+"°":"")+
@@ -2102,6 +2207,7 @@ function renderAnalysis(){
       "</div>";
   }
   $("priorityBox").innerHTML=priorityHTML;
+  renderSimpleAdvice(priorityKind);
 
   if(sepAvail&&b.sep>=12) keep.push("後擺肩髖分離 "+fmt(b.sep)+"°，蓄力到位");
   if(sepAvail&&!early&&!smallRotation) keep.push("滑步時肩髖還差 "+fmt(s.sep)+"°，肩膀時機守得住");
@@ -2765,6 +2871,7 @@ $("exportReportBtn").addEventListener("click",function(){
                         :"；模型未提供 visibility，未用假設值補")+
       "；關鍵時機完整度 "+Math.round(c.completeness*100)+"%（權重 "+Math.round(c.weights.complete*100)+"%）。"+
       "80 分以上為高、60–79 為中、60 以下為低。visibility 是模型估計，不是準確度保證。</p>"+
+      "<h2>這次先練什麼？</h2><p>"+esc($("simpleAdvice").textContent)+"</p>"+
       "<h2>四個關鍵時機</h2><table><tr><th>時機</th><th>數據</th><th>說明</th><th>截圖</th></tr>"+rows+"</table>"+
       "<h2>肩髖俯視示意圖</h2><img class='diagram' src='"+diagramCanvas().toDataURL("image/png")+"' alt='肩髖俯視示意圖'>"+
       "<div class='box' style='margin-top:14px'>"+$("diagramVerdict").innerHTML+"</div>"+
@@ -2788,5 +2895,6 @@ $("exportReportBtn").addEventListener("click",function(){
   });
 });
 </script>
+<script src="history.js"></script>
 </body>
 </html>
